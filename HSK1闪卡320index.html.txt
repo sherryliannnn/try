@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HSK1 互动闪卡 PRO</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --success: #4caf50;
+            --bg: #f0f4f8;
+            --card-front: #ffffff;
+            --card-back: #f9fbff;
+        }
+
+        body {
+            font-family: 'PingFang SC', 'Helvetica Neue', sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .header { text-align: center; margin-bottom: 30px; }
+        .controls { margin-bottom: 20px; display: flex; gap: 10px; }
+        
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 25px;
+            background-color: var(--primary);
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        button:hover { opacity: 0.8; transform: translateY(-2px); }
+        button.active { background-color: var(--success); }
+
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 25px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .flashcard {
+            height: 220px;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+
+        .flashcard-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            border-radius: 20px;
+        }
+
+        .flashcard.flipped .flashcard-inner { transform: rotateY(180deg); }
+
+        .front, .back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 20px;
+            padding: 25px;
+            box-sizing: border-box;
+            border: 2px solid #eee;
+        }
+
+        .front { background: var(--card-front); }
+        .back { background: var(--card-back); transform: rotateY(180deg); border-color: var(--primary); }
+
+        .word { font-size: 2.8em; font-weight: bold; color: #2c3e50; }
+        .pinyin { font-size: 1.3em; color: var(--primary); margin: 10px 0; }
+        .example { font-size: 1.1em; color: #34495e; text-align: center; line-height: 1.4; }
+        .ex-pinyin { font-size: 0.85em; color: #7f8c8d; margin-top: 5px; }
+
+        .speaker-btn {
+            margin-top: 15px;
+            background: none;
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            padding: 5px 15px;
+            font-size: 0.8em;
+        }
+
+        /* 测试模式样式 */
+        .quiz-mode .front .word { filter: blur(8px); transition: 0.3s; }
+        .quiz-mode .front:hover .word { filter: blur(0); }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>HSK1 互动闪卡</h1>
+        <p>💡 点击卡片翻面 | 🔊 点击按钮听发音</p>
+    </div>
+
+    <div class="controls">
+        <button id="quizBtn">开启挑战模式 (模糊词语)</button>
+        <button onclick="location.reload()">打乱顺序</button>
+    </div>
+
+    <div class="container" id="cardContainer"></div>
+
+    <script>
+        const vocabulary = [
+            { word: "桌子", pinyin: "zhuōzi", ex: "桌子上有一个杯子。", expy: "Zhuōzi shang yǒu yí ge bēizi." },
+            { word: "医生", pinyin: "yīshēng", ex: "他是我的医生。", expy: "Tā shì wǒ de yīshēng." },
+            { word: "医院", pinyin: "yīyuàn", ex: "我去医院看医生。", expy: "Wǒ qù yīyuàn kàn yīshēng." },
+            { word: "星期", pinyin: "xīngqī", ex: "今天是星期五。", expy: "Jīntiān shì xīngqīwǔ." },
+            { word: "衣服", pinyin: "yīfu", ex: "这件衣服很漂亮。", expy: "Zhè jiàn yīfu hěn piàoliang." },
+            { word: "水果", pinyin: "shuǐguǒ", ex: "我喜欢吃水果。", expy: "Wǒ xǐhuan chī shuǐguǒ." },
+            { word: "睡觉", pinyin: "shuìjiào", ex: "我十点睡觉。", expy: "Wǒ shí diǎn shuìjiào." },
+            { word: "认识", pinyin: "rènshi", ex: "认识你很高兴。", expy: "Rènshi nǐ hěn gāoxìng." },
+            { word: "看见", pinyin: "kànjiàn", ex: "我看见了你的老师。", expy: "Wǒ kànjiàn le nǐ de lǎoshī." },
+            { word: "电视", pinyin: "diànshì", ex: "爸爸在看电视。", expy: "Bàba zài kàn diànshì." },
+            { word: "电脑", pinyin: "diànnǎo", ex: "他的电脑在桌子上。", expy: "Tā de diànnǎo zài zhuōzi shang." },
+            { word: "出租车", pinyin: "chūzūchē", ex: "我们坐出租车去学校。", expy: "Wǒmen zuò chūzūchē qù xuéxiào." },
+            { word: "打电话", pinyin: "dǎ diànhuà", ex: "我给妈妈打电话。", expy: "Wǒ gěi māma dǎ diànhuà." },
+            { word: "大学", pinyin: "dàxué", ex: "我的哥哥在大学。", expy: "Wǒ de gēge zài dàxué." },
+            { word: "回来", pinyin: "huílái", ex: "他下午五点回来。", expy: "Tā xiàwǔ wǔ diǎn huílái." },
+            { word: "那儿", pinyin: "nàr", ex: "我的书在那儿。", expy: "Wǒ de shū zài nàr." },
+            { word: "杯子", pinyin: "bēizi", ex: "这个杯子是谁的？", expy: "Zhè ge bēizi shì shéi de?" },
+            { word: "前天", pinyin: "qiántiān", ex: "我前天去了他家。", expy: "Wǒ qiántiān qù le tā jiā." },
+            { word: "学生", pinyin: "xuésheng", ex: "我是一个学生。", expy: "Wǒ shì yí ge xuésheng." },
+            { word: "里面", pinyin: "lǐmiàn", ex: "商店里面有很多人。", expy: "Shāngdiàn lǐmiàn yǒu hěn duō rén." },
+            { word: "开车", pinyin: "kāichē", ex: "王先生会开车。", expy: "Wáng xiānsheng huì kāichē." },
+            { word: "太热了", pinyin: "tài rè le", ex: "今天天气太热了。", expy: "Jīntiān tiānqì tài rè le." }
+        ];
+
+        // 随机排序
+        vocabulary.sort(() => Math.random() - 0.5);
+
+        const container = document.getElementById('cardContainer');
+        const quizBtn = document.getElementById('quizBtn');
+
+        // 发音函数
+        function speak(text) {
+            const msg = new SpeechSynthesisUtterance();
+            msg.text = text;
+            msg.lang = 'zh-CN';
+            msg.rate = 0.8; // 语速稍慢一点方便学习
+            window.speechSynthesis.speak(msg);
+        }
+
+        vocabulary.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'flashcard';
+            
+            card.innerHTML = `
+                <div class="flashcard-inner">
+                    <div class="front" onclick="this.parentElement.parentElement.classList.toggle('flipped')">
+                        <div class="word">${item.word}</div>
+                        <div style="font-size: 0.8em; color: #aaa; margin-top:10px;">点击翻面</div>
+                    </div>
+                    <div class="back">
+                        <div class="pinyin">${item.pinyin}</div>
+                        <div class="example">${item.ex}</div>
+                        <div class="ex-pinyin">${item.expy}</div>
+                        <button class="speaker-btn" onclick="event.stopPropagation(); speak('${item.word}. ${item.ex}')">🔊 播放发音</button>
+                        <button class="speaker-btn" style="margin-top:5px; border-color:#ccc; color:#666;" onclick="event.stopPropagation(); this.closest('.flashcard').classList.remove('flipped')">返回正面</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+
+        // 挑战模式切换
+        quizBtn.addEventListener('click', () => {
+            container.classList.toggle('quiz-mode');
+            quizBtn.classList.toggle('active');
+            quizBtn.innerText = container.classList.contains('quiz-mode') ? "挑战模式已开启 (悬停显字)" : "开启挑战模式 (模糊词语)";
+        });
+    </script>
+</body>
+</html>
